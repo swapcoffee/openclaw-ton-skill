@@ -26,6 +26,7 @@ sys.path.insert(0, str(script_dir))
 from utils import api_request, tonapi_request, load_config, is_valid_address  # noqa: E402
 from wallet import WalletStorage  # noqa: E402
 from tokens import resolve_token_by_symbol  # noqa: E402
+from policies import PolicyEngine, ActionType  # noqa: E402
 
 
 def _make_url_safe(address: str) -> str:
@@ -513,6 +514,7 @@ def execute_swap(
     referral_address: Optional[str] = None,
     referral_fee_percent: float = 0.0,
     wait_for_completion: bool = False,
+    dry_run: Optional[bool] = None,
 ) -> dict:
     """
     Выполняет свап токенов.
@@ -524,10 +526,11 @@ def execute_swap(
         input_amount: Количество для свапа
         slippage: Проскальзывание в %
         password: Пароль
-        confirm: Подтвердить выполнение
+        confirm: Подтвердить выполнение (ignored if policy blocks)
         referral_address: Адрес реферала для комиссии
         referral_fee_percent: Процент реферальной комиссии (0-1%)
         wait_for_completion: Ожидать завершения транзакции
+        dry_run: Override policy engine dry-run mode (None = use policy default)
 
     Returns:
         dict с результатом (эмуляция или выполнение)
@@ -672,7 +675,48 @@ def execute_swap(
         "slippage": slippage,
     }
 
-    # 5. Отправляем если confirm
+    # 5. Policy check — dry-run by default unless policy allows execution
+    engine = PolicyEngine()
+    action_details = {
+        "token_in": input_token,
+        "token_out": output_token,
+        "amount_in": input_amount,
+        "amount_out": quote.get("output_amount"),
+        "wallet": sender_address,
+        "slippage": slippage,
+    }
+    policy_result = engine.check_action(ActionType.SWAP, action_details, dry_run=dry_run)
+
+    # Override confirm if policy requires dry-run
+    if policy_result.dry_run:
+        confirm = False
+        result["dry_run"] = True
+        result["policy"] = {
+            "decision": policy_result.decision.value,
+            "reason": policy_result.reason,
+            "tx_plan": policy_result.tx_plan,
+        }
+        result["warnings"] = policy_result.warnings
+
+    if policy_result.decision.value == "blocked":
+        return {
+            "success": False,
+            "error": f"Policy blocked: {policy_result.reason}",
+            "policy": {"decision": "blocked", "reason": policy_result.reason},
+            "confirmed": False,
+        }
+
+    # If policy requires confirmation but not provided, treat as dry-run
+    if policy_result.requires_confirmation and not confirm:
+        confirm = False
+        result["requires_confirmation"] = True
+        result["policy"] = {
+            "decision": policy_result.decision.value,
+            "reason": policy_result.reason,
+            "tx_plan": policy_result.tx_plan,
+        }
+
+    # 6. Отправляем если confirm
     if confirm:
         sent_count = 0
         errors = []
@@ -1128,6 +1172,7 @@ Use token symbols or full jetton master addresses.
                 referral_address=getattr(args, "referral_address", None),
                 referral_fee_percent=getattr(args, "referral_fee", 0.0),
                 wait_for_completion=getattr(args, "wait", False),
+                dry_run=args.dry_run,
             )
 
         elif args.command == "status":
