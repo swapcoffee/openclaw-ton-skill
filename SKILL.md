@@ -663,6 +663,43 @@ Configure in `~/.openclaw/ton-skill/config.json`:
 }
 ```
 
+### Policy Engine (Dry-Run & Safety Gates)
+
+The skill implements a **policy engine** (`scripts/policies.py`) that provides:
+- **Dry-run by default** — builds tx plan + estimates, no actual execution without explicit `--confirm`
+- **Policy gates** — risk-based checks for spend/approve/stake/bridge/withdraw actions
+- **Audit trail** — all actions logged to `~/.openclaw/ton-skill/audit_trail.jsonl`
+- **Allowlist/denylist** — for tokens and contracts
+
+**Emulation modes:**
+```
+python policies.py status           # Show current policy settings
+python policies.py set-mode all    # Dry-run everything (default)
+python policies.py set-mode threshold  # Confirm for large amounts
+python policies.py set-mode selective  # Confirm for swaps/yield only
+python policies.py set-mode none    # Allow execution without dry-run
+```
+
+**Allowlist/denylist:**
+```
+python policies.py allow token --symbol USDT --name "Tether"
+python policies.py allow contract --address EQCx... --name "Coffee DEX"
+python policies.py deny token --symbol SCAM --name "Scam Token"
+```
+
+**Max amount limits:**
+```
+python policies.py limit swap_usd 1000    # Max $1000 per swap
+python policies.py limit transfer_ton 50  # Max 50 TON per transfer
+```
+
+**Audit trail:**
+```
+python policies.py audit --limit 20       # Show recent 20 entries
+```
+
+Actions are automatically logged with: timestamp, type, risk level, decision, tx hash (when executed), and dry-run flag.
+
 ---
 
 ## Common Patterns
