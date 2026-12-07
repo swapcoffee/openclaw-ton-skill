@@ -75,7 +75,7 @@ def list_jettons(
     if search:
         params["search"] = search
     if verification:
-        params["verification"] = ",".join(verification)
+        params["verification"] = [v.strip().upper() for v in verification if v and v.strip()]
     if label_id is not None:
         params["label_id"] = label_id
 
@@ -320,7 +320,7 @@ def hybrid_search(
     if search:
         params["search"] = search
     if verification:
-        params["verification"] = ",".join(verification)
+        params["verification"] = [v.strip().upper() for v in verification if v and v.strip()]
     if sort:
         params["sort"] = sort
 
@@ -658,7 +658,9 @@ Sort options: FDMC, TVL, MCAP, VOLUME_24H, PRICE_CHANGE_24H
         if args.command == "list":
             verification = None
             if args.verification:
-                verification = [v.strip().upper() for v in args.verification.split(",")]
+                verification = [
+                    v.strip().upper() for v in args.verification.split(",") if v.strip()
+                ]
 
             result = list_jettons(
                 search=args.search,
@@ -699,7 +701,9 @@ Sort options: FDMC, TVL, MCAP, VOLUME_24H, PRICE_CHANGE_24H
         elif args.command == "search":
             verification = None
             if args.verification:
-                verification = [v.strip().upper() for v in args.verification.split(",")]
+                verification = [
+                    v.strip().upper() for v in args.verification.split(",") if v.strip()
+                ]
 
             result = hybrid_search(
                 search=args.query,
